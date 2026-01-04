@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= news.title %> - Новости школы</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <%- include('partials/header') %>
+
+    <main class="main">
+        <div class="container">
+            <article class="news-detail">
+                <a href="/" class="back-link">← Назад к новостям</a>
+                
+                <div class="news-header">
+                    <span class="news-category"><%= news.category %></span>
+                    <h1 class="news-title-detail"><%= news.title %></h1>
+                    <div class="news-meta-detail">
+                        <span class="news-author"><%= news.author %></span>
+                        <span class="news-date"><%= new Date(news.createdAt).toLocaleDateString('ru-RU', { year: 'numeric', month: 'long', day: 'numeric' }) %></span>
+                        <span class="news-views"><%= news.views %> просмотров</span>
+                    </div>
+                </div>
+
+                <% 
+                    const images = news.imageUrls && news.imageUrls.length > 0 
+                        ? news.imageUrls 
+                        : (news.imageUrl ? [news.imageUrl] : []);
+                %>
+                <% if (images.length > 0) { %>
+                    <div class="news-images-gallery">
+                        <!-- Всегда используем слайдер, даже для одного изображения -->
+                        <div class="news-image-slider-wrapper">
+                            <div class="news-image-slider-container">
+                                <div class="news-image-slider-track" id="news-image-slider-track" data-images='<%- JSON.stringify(images) %>'>
+                                    <% images.forEach((imageUrl, index) => { %>
+                                        <div class="news-image-slide <%= index === 0 ? 'active' : '' %>">
+                                            <img src="<%= imageUrl %>" alt="<%= news.title %> - Изображение <%= index + 1 %>">
+                                        </div>
+                                    <% }); %>
+                                </div>
+                                <% if (images.length > 1) { %>
+                                    <span class="news-slider-prev" data-direction="-1">&#10094;</span>
+                                    <span class="news-slider-next" data-direction="1">&#10095;</span>
+                                    <div class="news-slider-indicators">
+                                        <% images.forEach((_, index) => { %>
+                                            <span class="news-slider-indicator <%= index === 0 ? 'active' : '' %>" data-slide-index="<%= index %>"></span>
+                                        <% }); %>
+                                    </div>
+                                <% } %>
+                            </div>
+                        </div>
+                        <script>
+                            (function() {
+                                'use strict';
+                                var sliderTrack = document.getElementById('news-image-slider-track');
+                                var imagesArray = sliderTrack ? JSON.parse(sliderTrack.getAttribute('data-images')) : [];
+                                window.newsImages = imagesArray;
+                                var currentNewsSlideIndex = 0;
+                            
+                            // Функции для управления слайдером (должны быть доступны глобально)
+                            function updateNewsSliderPosition() {
+                                const sliderTrack = document.getElementById('news-image-slider-track');
+                                if (!sliderTrack) return;
+                                
+                                const slides = sliderTrack.querySelectorAll('.news-image-slide');
+                                if (slides.length === 0) return;
+                                
+                                slides.forEach((slide, i) => {
+                                    slide.classList.toggle('active', i === currentNewsSlideIndex);
+                                });
+                                
+                                const offset = -currentNewsSlideIndex * 100;
+                                sliderTrack.style.transition = 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
+                                sliderTrack.style.transform = `translateX(${offset}%)`;
+                                sliderTrack.offsetHeight; // Force reflow
+                            }
+                            
+                            function updateNewsIndicators() {
+                                const indicators = document.querySelectorAll('.news-slider-indicator');
+                                indicators.forEach((indicator, i) => {
+                                    indicator.classList.toggle('active', i === currentNewsSlideIndex);
+                                });
+                            }
+                            
+                            function goToNewsSlide(index) {
+                                if (index < 0 || index >= window.newsImages.length) return;
+                                currentNewsSlideIndex = index;
+                                updateNewsSliderPosition();
+                                updateNewsIndicators();
+                            }
+                            
+                            function changeNewsSlide(direction) {
+                                if (window.newsImages.length <= 1) return;
+                                
+                                const newIndex = currentNewsSlideIndex + direction;
+                                
+                                if (newIndex < 0) {
+                                    goToNewsSlide(window.newsImages.length - 1);
+                                } else if (newIndex >= window.newsImages.length) {
+                                    goToNewsSlide(0);
+                                } else {
+                                    goToNewsSlide(newIndex);
+                                }
+                            }
+                            
+                            // Инициализация слайдера на странице
+                            function initNewsSlider() {
+                                const sliderTrack = document.getElementById('news-image-slider-track');
+                                if (!sliderTrack) return;
+                                
+                                let isDragging = false;
+                                let startX = 0;
+                                let currentX = 0;
+                                let offsetX = 0;
+                                let wasDragging = false;
+                                let wasDraggingTouch = false;
+                                
+                                // Функция для обработки движения мыши
+                                const handleMouseMove = function(e) {
+                                    if (!isDragging) return;
+                                    currentX = e.clientX;
+                                    const diffX = currentX - startX;
+                                    const trackWidth = sliderTrack.offsetWidth;
+                                    const percentDiff = (diffX / trackWidth) * 100;
+                                    
+                                    // Ограничиваем перетаскивание для одного изображения
+                                    if (window.newsImages.length <= 1) {
+                                        const maxDrag = 20; // Максимальное смещение в процентах
+                                        const limitedPercent = Math.max(-maxDrag, Math.min(maxDrag, percentDiff));
+                                        sliderTrack.style.transform = `translateX(${limitedPercent}%)`;
+                                    } else {
+                                        const newOffset = offsetX + percentDiff;
+                                        sliderTrack.style.transform = `translateX(${newOffset}%)`;
+                                    }
+                                };
+                                
+                                // Функция для обработки отпускания мыши
+                                const handleMouseUp = function(e) {
+                                    if (!isDragging) return;
+                                    wasDragging = true;
+                                    isDragging = false;
+                                    sliderTrack.style.transition = 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
+                                    const diffX = currentX - startX;
+                                    const trackWidth = sliderTrack.offsetWidth;
+                                    const percentDiff = (diffX / trackWidth) * 100;
+                                    
+                                    if (window.newsImages.length <= 1) {
+                                        // Для одного изображения всегда возвращаем на место
+                                        updateNewsSliderPosition();
+                                    } else {
+                                        // Для нескольких изображений переключаем слайд
+                                        const threshold = 15;
+                                        if (Math.abs(percentDiff) > threshold) {
+                                            if (percentDiff > 0) {
+                                                changeNewsSlide(-1);
+                                            } else {
+                                                changeNewsSlide(1);
+                                            }
+                                        } else {
+                                            updateNewsSliderPosition();
+                                        }
+                                    }
+                                    
+                                    // Сбрасываем флаг через небольшую задержку
+                                    setTimeout(() => {
+                                        wasDragging = false;
+                                    }, 100);
+                                };
+                                
+                                // События мыши
+                                sliderTrack.addEventListener('mousedown', function(e) {
+                                    isDragging = true;
+                                    sliderTrack.style.transition = 'none';
+                                    startX = e.clientX;
+                                    currentX = e.clientX;
+                                    offsetX = -currentNewsSlideIndex * 100;
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                });
+                                
+                                document.addEventListener('mousemove', handleMouseMove);
+                                document.addEventListener('mouseup', handleMouseUp);
+                                
+                                // Функция для обработки движения касания
+                                const handleTouchMove = function(e) {
+                                    if (!isDragging) return;
+                                    currentX = e.touches[0].clientX;
+                                    const diffX = currentX - startX;
+                                    const trackWidth = sliderTrack.offsetWidth;
+                                    const percentDiff = (diffX / trackWidth) * 100;
+                                    
+                                    // Ограничиваем перетаскивание для одного изображения
+                                    if (window.newsImages.length <= 1) {
+                                        const maxDrag = 20;
+                                        const limitedPercent = Math.max(-maxDrag, Math.min(maxDrag, percentDiff));
+                                        sliderTrack.style.transform = `translateX(${limitedPercent}%)`;
+                                    } else {
+                                        const newOffset = offsetX + percentDiff;
+                                        sliderTrack.style.transform = `translateX(${newOffset}%)`;
+                                    }
+                                };
+                                
+                                // Функция для обработки окончания касания
+                                const handleTouchEnd = function(e) {
+                                    if (!isDragging) return;
+                                    wasDraggingTouch = true;
+                                    isDragging = false;
+                                    sliderTrack.style.transition = 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
+                                    const diffX = currentX - startX;
+                                    const trackWidth = sliderTrack.offsetWidth;
+                                    const percentDiff = (diffX / trackWidth) * 100;
+                                    
+                                    if (window.newsImages.length <= 1) {
+                                        // Для одного изображения всегда возвращаем на место
+                                        updateNewsSliderPosition();
+                                    } else {
+                                        // Для нескольких изображений переключаем слайд
+                                        const threshold = 15;
+                                        if (Math.abs(percentDiff) > threshold) {
+                                            if (percentDiff > 0) {
+                                                changeNewsSlide(-1);
+                                            } else {
+                                                changeNewsSlide(1);
+                                            }
+                                        } else {
+                                            updateNewsSliderPosition();
+                                        }
+                                    }
+                                    
+                                    // Сбрасываем флаг через небольшую задержку
+                                    setTimeout(() => {
+                                        wasDraggingTouch = false;
+                                    }, 100);
+                                };
+                                
+                                // События касания
+                                sliderTrack.addEventListener('touchstart', function(e) {
+                                    isDragging = true;
+                                    sliderTrack.style.transition = 'none';
+                                    startX = e.touches[0].clientX;
+                                    currentX = e.touches[0].clientX;
+                                    offsetX = -currentNewsSlideIndex * 100;
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                }, { passive: false });
+                                
+                                sliderTrack.addEventListener('touchmove', handleTouchMove, { passive: false });
+                                sliderTrack.addEventListener('touchend', handleTouchEnd);
+                                
+                                // Предотвращаем открытие lightbox при клике после перетаскивания
+                                sliderTrack.addEventListener('click', function(e) {
+                                    if (wasDragging || wasDraggingTouch || Math.abs(currentX - startX) > 5) {
+                                        e.stopPropagation();
+                                        e.preventDefault();
+                                    }
+                                });
+                                
+                                // Добавляем обработчики для кнопок навигации
+                                const prevBtn = document.querySelector('.news-slider-prev');
+                                const nextBtn = document.querySelector('.news-slider-next');
+                                
+                                if (prevBtn) {
+                                    prevBtn.addEventListener('click', function(e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        changeNewsSlide(-1);
+                                    });
+                                }
+                                
+                                if (nextBtn) {
+                                    nextBtn.addEventListener('click', function(e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        changeNewsSlide(1);
+                                    });
+                                }
+                                
+                                // Добавляем обработчики для индикаторов
+                                const indicators = document.querySelectorAll('.news-slider-indicator');
+                                indicators.forEach((indicator, index) => {
+                                    indicator.addEventListener('click', function(e) {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        goToNewsSlide(index);
+                                    });
+                                });
+                                
+                                // Инициализируем начальную позицию
+                                updateNewsSliderPosition();
+                                updateNewsIndicators();
+                            }
+                            
+                            // Инициализируем слайдер после загрузки DOM
+                            function initializeSlider() {
+                                const sliderTrack = document.getElementById('news-image-slider-track');
+                                if (!sliderTrack) return;
+                                initNewsSlider();
+                            }
+                            
+                            if (document.readyState === 'loading') {
+                                document.addEventListener('DOMContentLoaded', function() {
+                                    setTimeout(initializeSlider, 100);
+                                });
+                            } else {
+                                setTimeout(initializeSlider, 100);
+                            }
+                            })();
+                        </script>
+                    </div>
+                <% } %>
+
+                <!-- Lightbox слайдер для просмотра изображений -->
+                <div id="lightbox" class="lightbox" style="display: none;">
+                    <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
+                    <span class="lightbox-prev" onclick="changeLightboxImage(-1)">&#10094;</span>
+                    <span class="lightbox-next" onclick="changeLightboxImage(1)">&#10095;</span>
+                    <div class="lightbox-slider-container">
+                        <div class="lightbox-slider-track" id="lightbox-slider-track"></div>
+                    </div>
+                    <div class="lightbox-counter"></div>
+                    <div class="lightbox-indicators" id="lightbox-indicators"></div>
+                </div>
+
+                <script>
+                    let currentLightboxIndex = 0;
+                    let lightboxImages = window.newsImages || [];
+                    let isTransitioning = false;
+                    let isDragging = false;
+                    let startX = 0;
+                    let currentX = 0;
+                    let offsetX = 0;
+                    let sliderTrack = null;
+
+                    function openLightbox(index, imagesJson) {
+                        currentLightboxIndex = index;
+                        try {
+                            lightboxImages = typeof imagesJson === 'string' ? JSON.parse(imagesJson.replace(/&quot;/g, '"')) : (imagesJson || window.newsImages || []);
+                        } catch (e) {
+                            lightboxImages = window.newsImages || [];
+                        }
+                        
+                        if (lightboxImages.length > 0) {
+                            sliderTrack = document.getElementById('lightbox-slider-track');
+                            const indicators = document.getElementById('lightbox-indicators');
+                            
+                            // Очищаем слайдер
+                            sliderTrack.innerHTML = '';
+                            indicators.innerHTML = '';
+                            
+                            // Создаем слайды для каждого изображения
+                            lightboxImages.forEach((imageUrl, i) => {
+                                const slide = document.createElement('div');
+                                slide.className = 'lightbox-slide';
+                                if (i === index) {
+                                    slide.classList.add('active');
+                                }
+                                slide.innerHTML = `<img src="${imageUrl}" alt="Изображение ${i + 1}">`;
+                                sliderTrack.appendChild(slide);
+                                
+                                // Создаем индикатор
+                                const indicator = document.createElement('span');
+                                indicator.className = 'lightbox-indicator';
+                                if (i === index) {
+                                    indicator.classList.add('active');
+                                }
+                                indicator.onclick = () => goToSlide(i);
+                                indicators.appendChild(indicator);
+                            });
+                            
+                            // Устанавливаем начальную позицию
+                            updateSliderPosition();
+                            
+                            // Инициализируем перетаскивание
+                            initDrag();
+                            
+                            document.getElementById('lightbox').style.display = 'flex';
+                            updateLightboxCounter();
+                            updateIndicators();
+                            document.body.style.overflow = 'hidden';
+                            
+                            // Добавляем класс для анимации появления
+                            setTimeout(() => {
+                                document.getElementById('lightbox').classList.add('visible');
+                            }, 10);
+                        }
+                    }
+
+                    function initDrag() {
+                        if (!sliderTrack) return;
+                        
+                        // События мыши
+                        sliderTrack.addEventListener('mousedown', handleDragStart);
+                        document.addEventListener('mousemove', handleDragMove);
+                        document.addEventListener('mouseup', handleDragEnd);
+                        
+                        // События касания
+                        sliderTrack.addEventListener('touchstart', handleDragStart, { passive: false });
+                        sliderTrack.addEventListener('touchmove', handleDragMove, { passive: false });
+                        sliderTrack.addEventListener('touchend', handleDragEnd);
+                    }
+
+                    function handleDragStart(e) {
+                        if (isTransitioning) return;
+                        
+                        isDragging = true;
+                        sliderTrack.style.transition = 'none';
+                        
+                        const clientX = e.type === 'touchstart' ? e.touches[0].clientX : e.clientX;
+                        startX = clientX;
+                        currentX = clientX;
+                        
+                        const currentOffset = -currentLightboxIndex * 100;
+                        offsetX = currentOffset;
+                        
+                        e.preventDefault();
+                    }
+
+                    function handleDragMove(e) {
+                        if (!isDragging) return;
+                        
+                        const clientX = e.type === 'touchmove' ? e.touches[0].clientX : e.clientX;
+                        currentX = clientX;
+                        
+                        const diffX = currentX - startX;
+                        const trackWidth = sliderTrack.offsetWidth;
+                        const percentDiff = (diffX / trackWidth) * 100;
+                        
+                        const newOffset = offsetX + percentDiff;
+                        sliderTrack.style.transform = `translateX(${newOffset}%)`;
+                        
+                        e.preventDefault();
+                    }
+
+                    function handleDragEnd(e) {
+                        if (!isDragging) return;
+                        
+                        isDragging = false;
+                        sliderTrack.style.transition = 'transform 0.5s cubic-bezier(0.4, 0, 0.2, 1)';
+                        
+                        const clientX = e.type === 'touchend' ? (e.changedTouches ? e.changedTouches[0].clientX : currentX) : e.clientX;
+                        const diffX = clientX - startX;
+                        const trackWidth = sliderTrack.offsetWidth;
+                        const percentDiff = (diffX / trackWidth) * 100;
+                        
+                        const threshold = 15; // Порог в процентах для переключения слайда
+                        
+                        if (Math.abs(percentDiff) > threshold) {
+                            if (percentDiff > 0) {
+                                // Перетаскивание вправо - предыдущее изображение
+                                changeLightboxImage(-1);
+                            } else {
+                                // Перетаскивание влево - следующее изображение
+                                changeLightboxImage(1);
+                            }
+                        } else {
+                            // Возвращаемся к текущему слайду
+                            updateSliderPosition();
+                        }
+                        
+                        e.preventDefault();
+                    }
+
+                    function closeLightbox() {
+                        const lightbox = document.getElementById('lightbox');
+                        lightbox.classList.remove('visible');
+                        
+                        // Удаляем обработчики событий
+                        if (sliderTrack) {
+                            sliderTrack.removeEventListener('mousedown', handleDragStart);
+                            document.removeEventListener('mousemove', handleDragMove);
+                            document.removeEventListener('mouseup', handleDragEnd);
+                            sliderTrack.removeEventListener('touchstart', handleDragStart);
+                            sliderTrack.removeEventListener('touchmove', handleDragMove);
+                            sliderTrack.removeEventListener('touchend', handleDragEnd);
+                        }
+                        
+                        setTimeout(() => {
+                            lightbox.style.display = 'none';
+                            document.body.style.overflow = '';
+                            isDragging = false;
+                        }, 300);
+                    }
+
+                    function changeLightboxImage(direction) {
+                        if (isTransitioning || isDragging) return;
+                        
+                        const newIndex = currentLightboxIndex + direction;
+                        if (newIndex < 0) {
+                            goToSlide(lightboxImages.length - 1);
+                        } else if (newIndex >= lightboxImages.length) {
+                            goToSlide(0);
+                        } else {
+                            goToSlide(newIndex);
+                        }
+                    }
+
+                    function goToSlide(index) {
+                        if (isTransitioning || index === currentLightboxIndex) return;
+                        if (index < 0 || index >= lightboxImages.length) return;
+                        
+                        isTransitioning = true;
+                        currentLightboxIndex = index;
+                        
+                        updateSliderPosition();
+                        updateLightboxCounter();
+                        updateIndicators();
+                        
+                        setTimeout(() => {
+                            isTransitioning = false;
+                        }, 500);
+                    }
+
+                    function updateSliderPosition() {
+                        if (!sliderTrack) return;
+                        
+                        const slides = sliderTrack.querySelectorAll('.lightbox-slide');
+                        
+                        slides.forEach((slide, i) => {
+                            slide.classList.remove('active', 'prev', 'next');
+                            if (i === currentLightboxIndex) {
+                                slide.classList.add('active');
+                            } else if (i < currentLightboxIndex) {
+                                slide.classList.add('prev');
+                            } else {
+                                slide.classList.add('next');
+                            }
+                        });
+                        
+                        const offset = -currentLightboxIndex * 100;
+                        sliderTrack.style.transform = `translateX(${offset}%)`;
+                    }
+
+                    function updateLightboxCounter() {
+                        const counter = document.querySelector('.lightbox-counter');
+                        if (counter) {
+                            counter.textContent = `${currentLightboxIndex + 1} / ${lightboxImages.length}`;
+                        }
+                    }
+
+                    function updateIndicators() {
+                        const indicators = document.querySelectorAll('.lightbox-indicator');
+                        indicators.forEach((indicator, i) => {
+                            indicator.classList.toggle('active', i === currentLightboxIndex);
+                        });
+                    }
+
+                    // Закрытие по клику на фон
+                    document.getElementById('lightbox')?.addEventListener('click', function(e) {
+                        if (e.target === this || e.target.classList.contains('lightbox-slider-container')) {
+                            closeLightbox();
+                        }
+                    });
+
+                                // Предотвращаем открытие lightbox при клике на слайд во время перетаскивания
+                                sliderTrack?.addEventListener('click', function(e) {
+                                    // Если было перетаскивание, не открываем lightbox
+                                    if (isDragging || Math.abs(currentX - startX) > 5) {
+                                        e.stopPropagation();
+                                        e.preventDefault();
+                                    }
+                                });
+
+                    // Навигация клавиатурой
+                    document.addEventListener('keydown', function(e) {
+                        const lightbox = document.getElementById('lightbox');
+                        if (lightbox && lightbox.style.display === 'flex' && !isDragging) {
+                            if (e.key === 'Escape') {
+                                closeLightbox();
+                            } else if (e.key === 'ArrowLeft') {
+                                changeLightboxImage(-1);
+                            } else if (e.key === 'ArrowRight') {
+                                changeLightboxImage(1);
+                            }
+                        }
+                    });
+                </script>
+
+                <div class="news-body">
+                    <%- news.content.replace(/\n/g, '<br>') %>
+                </div>
+            </article>
+        </div>
+    </main>
+
+    <%- include('partials/footer') %>
+    <%- include('partials/burger-menu') %>
+</body>
+</html>
+

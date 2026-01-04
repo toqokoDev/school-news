@@ -1,0 +1,32 @@
+<script>
+    // Бургер-меню
+    const burgerMenu = document.getElementById('burgerMenu');
+    const nav = document.getElementById('nav');
+    
+    if (burgerMenu && nav) {
+        burgerMenu.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isActive = nav.classList.toggle('active');
+            burgerMenu.classList.toggle('active');
+            document.body.classList.toggle('menu-open', isActive);
+        });
+
+        const navLinks = nav.querySelectorAll('.nav-link');
+        navLinks.forEach(link => {
+            link.addEventListener('click', () => {
+                burgerMenu.classList.remove('active');
+                nav.classList.remove('active');
+                document.body.classList.remove('menu-open');
+            });
+        });
+
+        document.addEventListener('click', (e) => {
+            if (nav.classList.contains('active') && !nav.contains(e.target) && !burgerMenu.contains(e.target)) {
+                burgerMenu.classList.remove('active');
+                nav.classList.remove('active');
+                document.body.classList.remove('menu-open');
+            }
+        });
+    }
+</script>
+

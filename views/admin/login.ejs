@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход в админ-панель</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <% if (typeof isAuthenticated !== 'undefined' && isAuthenticated && user && !user.isApproved) { %>
+        <script>
+            window.location.href = '/admin/pending';
+        </script>
+    <% } %>
+    <div class="login-container">
+        <div class="login-box">
+            <h2>Вход в админ-панель</h2>
+            <form id="loginForm" class="login-form">
+                <div class="form-group">
+                    <label for="username">Имя пользователя</label>
+                    <input type="text" id="username" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="password">Пароль</label>
+                    <input type="password" id="password" name="password" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Войти</button>
+                <div id="errorMessage" class="error-message" style="display: none;"></div>
+            </form>
+            <p class="login-hint">Нет аккаунта? <a href="#" id="registerLink">Зарегистрироваться</a></p>
+        </div>
+
+        <div class="login-box" id="registerBox" style="display: none;">
+            <h2>Регистрация</h2>
+            <form id="registerForm" class="login-form">
+                <div class="form-group">
+                    <label for="regUsername">Имя пользователя</label>
+                    <input type="text" id="regUsername" name="username" required>
+                </div>
+                <div class="form-group">
+                    <label for="regEmail">Email</label>
+                    <input type="email" id="regEmail" name="email" placeholder="admin@school.com" required>
+                </div>
+                <div class="form-group">
+                    <label for="regRole">Роль</label>
+                    <select id="regRole" name="role" required>
+                        <option value="teacher">Учитель</option>
+                        <option value="press">Школьная пресса</option>
+                        <option value="student">Ученик</option>
+                        <option value="editor">Редактор</option>
+                        <option value="other">Другое</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="regPassword">Пароль</label>
+                    <input type="password" id="regPassword" name="password" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Зарегистрироваться</button>
+                <div id="registerErrorMessage" class="error-message" style="display: none;"></div>
+            </form>
+            <p class="login-hint"><a href="#" id="loginLink">Вернуться к входу</a></p>
+        </div>
+    </div>
+
+    <script>
+        const loginForm = document.getElementById('loginForm');
+        const registerForm = document.getElementById('registerForm');
+        const registerBox = document.getElementById('registerBox');
+        const loginBox = document.querySelector('.login-box:first-of-type');
+        const registerLink = document.getElementById('registerLink');
+        const loginLink = document.getElementById('loginLink');
+
+        registerLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            loginBox.style.display = 'none';
+            registerBox.style.display = 'block';
+        });
+
+        loginLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            registerBox.style.display = 'none';
+            loginBox.style.display = 'block';
+        });
+
+        loginForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const errorMessage = document.getElementById('errorMessage');
+
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    localStorage.setItem('token', data.token);
+                    // Токен также сохраняется в куки сервером
+                    
+                    // Проверяем, подтвержден ли аккаунт
+                    if (data.user && data.user.isApproved) {
+                        window.location.href = '/admin/dashboard';
+                    } else {
+                        errorMessage.textContent = 'Ваш аккаунт ожидает подтверждения администратором.';
+                        errorMessage.style.display = 'block';
+                        errorMessage.style.background = '#fff3cd';
+                        errorMessage.style.color = '#856404';
+                        errorMessage.style.border = '1px solid #ffeaa7';
+                    }
+                } else {
+                    const errorText = data.errors ? 
+                        data.errors.map(e => e.msg || e.message).join(', ') : 
+                        (data.error || 'Ошибка входа');
+                    errorMessage.textContent = errorText;
+                    errorMessage.style.display = 'block';
+                }
+            } catch (error) {
+                errorMessage.textContent = 'Ошибка соединения с сервером';
+                errorMessage.style.display = 'block';
+            }
+        });
+
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const username = document.getElementById('regUsername').value;
+            const email = document.getElementById('regEmail').value;
+            const role = document.getElementById('regRole').value;
+            const password = document.getElementById('regPassword').value;
+            const errorMessage = document.getElementById('registerErrorMessage');
+
+            try {
+                const response = await fetch('/api/auth/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, email, role, password })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    localStorage.setItem('token', data.token);
+                    // Токен также сохраняется в куки сервером
+                    
+                    // Проверяем, подтвержден ли аккаунт
+                    if (data.user && data.user.isApproved) {
+                        window.location.href = '/admin/dashboard';
+                    } else {
+                        errorMessage.textContent = 'Регистрация успешна! Ваш аккаунт ожидает подтверждения администратором.';
+                        errorMessage.style.display = 'block';
+                        errorMessage.style.background = '#e7f3ff';
+                        errorMessage.style.color = '#0066cc';
+                        errorMessage.style.border = '1px solid #b3d9ff';
+                    }
+                } else {
+                    const errorText = data.errors ? 
+                        data.errors.map(e => e.msg || e.message).join(', ') : 
+                        (data.error || 'Ошибка регистрации');
+                    errorMessage.textContent = errorText;
+                    errorMessage.style.display = 'block';
+                }
+            } catch (error) {
+                errorMessage.textContent = 'Ошибка соединения с сервером';
+                errorMessage.style.display = 'block';
+            }
+        });
+    </script>
+</body>
+</html>
+

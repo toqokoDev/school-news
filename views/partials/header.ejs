@@ -1,0 +1,40 @@
+<%
+// Получаем параметры из locals или используем значения по умолчанию
+const currentPage = locals.currentPage || '';
+const isAdmin = locals.isAdmin || false;
+const logoText = isAdmin ? 'Админ-панель' : 'Новости школы';
+const logoSubtitle = isAdmin ? 'Управление новостями' : 'Официальный информационный портал';
+const showLogout = isAdmin;
+%>
+<header class="header">
+    <div class="container">
+        <div class="header-content">
+            <div class="logo-section">
+                <div class="school-emblem">
+                    <img src="/images/emblem.png" alt="Герб школы" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                    <div class="emblem-placeholder" style="display: none;">🏫</div>
+                </div>
+                <a href="/" class="logo">
+                    <span class="logo-main"><%= logoText %></span>
+                    <span class="logo-subtitle"><%= logoSubtitle %></span>
+                </a>
+            </div>
+            <button class="burger-menu" id="burgerMenu" aria-label="Меню">
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <nav class="nav" id="nav">
+                <a href="/" class="nav-link <%= currentPage === 'home' ? 'active' : '' %>">Главная</a>
+                <a href="/about" class="nav-link <%= currentPage === 'about' ? 'active' : '' %>">О школе</a>
+                <a href="/contacts" class="nav-link <%= currentPage === 'contacts' ? 'active' : '' %>">Контакты</a>
+                <% if (showLogout) { %>
+                    <a href="/admin/logout" id="logoutBtn" class="nav-link">Выйти</a>
+                <% } else { %>
+                    <a href="/admin" class="nav-link">Админ</a>
+                <% } %>
+            </nav>
+        </div>
+    </div>
+</header>
+

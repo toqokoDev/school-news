@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Контакты - Новости школы</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <%- include('partials/header', { currentPage: 'contacts' }) %>
+
+    <main class="main">
+        <div class="container">
+            <div class="page-content">
+                <h1>Контакты</h1>
+                
+                <p>
+                    Мы всегда рады ответить на ваши вопросы и предоставить необходимую информацию. 
+                    Свяжитесь с нами удобным для вас способом.
+                </p>
+
+                <div class="contacts-layout">
+                    <div class="contact-info-block">
+                        <div class="contact-item">
+                            <strong>Телефон</strong>
+                            <p>Приемная: +375 (22) 543-46-50</p>
+                        </div>
+
+                        <div class="contact-item">
+                            <strong>Электронная почта</strong>
+                            <p>Общая информация: bobrschool29@uobobr.gov.by</p>
+                        </div>
+
+                        <div class="contact-item">
+                            <strong>Режим работы</strong>
+                            <p>Понедельник - Пятница: 8:00 - 18:40</p>
+                            <p>Суббота: 8:30 - 12:30</p>
+                            <p>Воскресенье: Выходной</p>
+                        </div>
+                    </div>
+
+                    <div class="contact-map-block">
+                        <div class="map-container">
+                            <iframe 
+                                id="schoolMap"
+                                src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1712.2114845021886!2d29.179742495921417!3d53.138533195679614!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x46d7311cb488c829%3A0x9ffb3b9ba7e4b83!2z0KHRgNC10LTQvdGP0Y8g0YjQutC-0LvQsCDihJYgMjk!5e1!3m2!1sru!2sru!4v1767345749969!5m2!1sru!2sru"
+                                width="100%" 
+                                height="100%" 
+                                style="border:0; border-radius: 8px;" 
+                                allowfullscreen="" 
+                                loading="lazy" 
+                                referrerpolicy="no-referrer-when-downgrade"
+                                onload="this.parentElement.querySelector('.map-placeholder').style.display='none';">
+                            </iframe>
+                            <div class="map-placeholder">
+                                <p>📍 Карта</p>
+                            </div>
+                        </div>
+                        <div class="map-address">
+                            <p>г. Бобруйск, ул. 1-я Луговая, д. 2, индекс: 213823</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <%- include('partials/footer') %>
+    <%- include('partials/burger-menu') %>
+</body>
+</html>
+

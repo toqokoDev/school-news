@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Новости школы</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <%- include('partials/header', { currentPage: 'home' }) %>
+
+    <main class="main">
+        <div class="container">
+            <section class="hero">
+                <h1 class="hero-title">Новости школы</h1>
+                <p class="hero-subtitle">Официальный информационный портал. Будьте в курсе всех событий и объявлений</p>
+            </section>
+
+            <section class="news-section">
+                <h2 class="section-title">Новости</h2>
+                <% if (news && news.length > 0) { %>
+                    <div class="news-grid">
+                        <% news.forEach(item => { %>
+                            <% 
+                                const itemImages = item.imageUrls && item.imageUrls.length > 0 
+                                    ? item.imageUrls 
+                                    : (item.imageUrl ? [item.imageUrl] : []);
+                            %>
+                            <article class="news-card">
+                                <% if (itemImages.length > 0) { %>
+                                    <div class="news-image">
+                                        <% if (itemImages.length === 1) { %>
+                                            <img src="<%= itemImages[0] %>" alt="<%= item.title %>">
+                                        <% } else { %>
+                                            <div class="news-image-multi">
+                                                <img src="<%= itemImages[0] %>" alt="<%= item.title %>" class="main-image">
+                                                <div class="image-count-badge">
+                                                    <span>+<%= itemImages.length - 1 %></span>
+                                                </div>
+                                            </div>
+                                        <% } %>
+                                    </div>
+                                <% } %>
+                                <div class="news-content">
+                                    <span class="news-category"><%= item.category %></span>
+                                    <h3 class="news-title">
+                                        <a href="/news/<%= item._id %>"><%= item.title %></a>
+                                    </h3>
+                                    <p class="news-description"><%= item.shortDescription %></p>
+                                    <a href="/news/<%= item._id %>" class="read-more">Читать далее</a>
+                                    <div class="news-meta">
+                                        <span class="news-author"><%= item.author %></span>
+                                        <span class="news-date"><%= new Date(item.createdAt).toLocaleDateString('ru-RU') %></span>
+                                        <span class="news-views"><%= item.views %></span>
+                                    </div>
+                                </div>
+                            </article>
+                        <% }); %>
+                    </div>
+                <% } else { %>
+                    <div class="empty-state">
+                        <p>Пока нет новостей. Зайдите позже!</p>
+                    </div>
+                <% } %>
+                
+                <% if (pagination && pagination.totalPages > 1) { %>
+                    <div class="pagination">
+                        <% if (pagination.hasPrevPage) { %>
+                            <a href="/?page=<%= pagination.currentPage - 1 %>" class="pagination-btn pagination-prev">
+                                <span>←</span> Назад
+                            </a>
+                        <% } else { %>
+                            <span class="pagination-btn pagination-prev disabled">
+                                <span>←</span> Назад
+                            </span>
+                        <% } %>
+                        
+                        <div class="pagination-pages">
+                            <% 
+                                let startPage = Math.max(1, pagination.currentPage - 2);
+                                let endPage = Math.min(pagination.totalPages, pagination.currentPage + 2);
+                                
+                                if (startPage > 1) { %>
+                                    <a href="/?page=1" class="pagination-page <%= pagination.currentPage === 1 ? 'active' : '' %>">1</a>
+                                    <% if (startPage > 2) { %>
+                                        <span class="pagination-dots">...</span>
+                                    <% } %>
+                                <% }
+                                
+                                for (let i = startPage; i <= endPage; i++) { %>
+                                    <a href="/?page=<%= i %>" class="pagination-page <%= pagination.currentPage === i ? 'active' : '' %>"><%= i %></a>
+                                <% }
+                                
+                                if (endPage < pagination.totalPages) { %>
+                                    <% if (endPage < pagination.totalPages - 1) { %>
+                                        <span class="pagination-dots">...</span>
+                                    <% } %>
+                                    <a href="/?page=<%= pagination.totalPages %>" class="pagination-page <%= pagination.currentPage === pagination.totalPages ? 'active' : '' %>"><%= pagination.totalPages %></a>
+                                <% } %>
+                        </div>
+                        
+                        <% if (pagination.hasNextPage) { %>
+                            <a href="/?page=<%= pagination.currentPage + 1 %>" class="pagination-btn pagination-next">
+                                Вперед <span>→</span>
+                            </a>
+                        <% } else { %>
+                            <span class="pagination-btn pagination-next disabled">
+                                Вперед <span>→</span>
+                            </span>
+                        <% } %>
+                    </div>
+                    
+                    <div class="pagination-info">
+                        <p>Страница <%= pagination.currentPage %> из <%= pagination.totalPages %> (<%= pagination.totalNews %> новостей)</p>
+                    </div>
+                <% } %>
+            </section>
+        </div>
+    </main>
+
+    <%- include('partials/footer') %>
+    <%- include('partials/burger-menu') %>
+</body>
+</html>
+

@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Админ-панель</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <%- include('../partials/header', { isAdmin: true }) %>
+
+    <main class="main">
+        <div class="container">
+            <div class="admin-dashboard">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem;">
+                    <h2 style="margin: 0;">Управление новостями</h2>
+                    <% if (user && user.email === 'admin@school.com') { %>
+                        <button class="btn btn-secondary" id="usersBtn" type="button" style="cursor: pointer; z-index: 10; position: relative;">Управление пользователями</button>
+                    <% } %>
+                </div>
+                
+                <button class="btn btn-primary" id="addNewsBtn">+ Добавить новость</button>
+
+                <div class="news-list-admin" id="newsList">
+                    <p>Загрузка новостей...</p>
+                </div>
+                
+                <!-- Пагинация для новостей -->
+                <div id="newsPagination" class="pagination" style="display: none; margin-top: 2rem;"></div>
+                <div id="paginationInfo" class="pagination-info" style="display: none;"></div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Модальное окно для управления пользователями -->
+    <div id="usersModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2>Управление пользователями</h2>
+            <div id="usersList" style="margin-top: 1.5rem;">
+                <p>Загрузка пользователей...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Модальное окно для добавления/редактирования новости -->
+    <div id="newsModal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <span class="close">&times;</span>
+            <h2 id="modalTitle">Добавить новость</h2>
+            <form id="newsForm">
+                <input type="hidden" id="newsId">
+                <div class="form-group">
+                    <label for="title">Заголовок *</label>
+                    <input type="text" id="title" required>
+                </div>
+                <div class="form-group">
+                    <label for="shortDescription">Краткое описание *</label>
+                    <textarea id="shortDescription" rows="2" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="content">Содержание *</label>
+                    <textarea id="content" rows="10" required></textarea>
+                </div>
+                <div class="form-group">
+                    <label for="imageFiles" class="file-upload-label">
+                        <span class="file-upload-icon">📷</span>
+                        <span class="file-upload-text">Выберите изображения</span>
+                        <span class="file-upload-hint">(можно выбрать несколько)</span>
+                    </label>
+                    <input type="file" id="imageFiles" accept="image/*" multiple style="display: none;">
+                    <div class="file-upload-info">
+                        <small>Разрешены форматы: JPEG, JPG, PNG, GIF, WEBP. Максимальный размер каждого файла: 5MB. Можно загрузить до 10 изображений.</small>
+                    </div>
+                    <div id="imagePreviewContainer" class="image-preview-container" style="display: none;">
+                        <div class="image-preview-header">
+                            <span>Выбранные изображения:</span>
+                            <button type="button" class="btn-clear-images" id="clearImagesBtn">Очистить все</button>
+                        </div>
+                        <div id="imagePreviewGrid" class="image-preview-grid"></div>
+                    </div>
+                    <div id="existingImagesContainer" class="existing-images-container" style="display: none;">
+                        <div class="existing-images-header">
+                            <span>Текущие изображения:</span>
+                        </div>
+                        <div id="existingImagesGrid" class="image-preview-grid"></div>
+                    </div>
+                    <input type="hidden" id="existingImageUrls">
+                </div>
+                <div class="form-group">
+                    <label for="author">Автор</label>
+                    <input type="text" id="author" value="Администрация школы">
+                </div>
+                <div class="form-group">
+                    <label for="category">Категория</label>
+                    <select id="category">
+                        <option value="Объявления">Объявления</option>
+                        <option value="События">События</option>
+                        <option value="Достижения">Достижения</option>
+                        <option value="Образование">Образование</option>
+                        <option value="Спорт">Спорт</option>
+                        <option value="Другое">Другое</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" id="isPublished" checked>
+                        Опубликовать
+                    </label>
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                    <button type="button" class="btn btn-secondary" id="cancelBtn">Отмена</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Ожидаем загрузки DOM перед выполнением кода
+        document.addEventListener('DOMContentLoaded', function() {
+            initAdminPanel();
+        });
+
+        // Если DOM уже загружен, выполняем сразу
+        if (document.readyState === 'loading') {
+            // DOM еще загружается, ждем события DOMContentLoaded
+        } else {
+            // DOM уже загружен
+            initAdminPanel();
+        }
+
+        function initAdminPanel() {
+            // Функция для получения токена из куки
+            function getCookie(name) {
+                const value = `; ${document.cookie}`;
+                const parts = value.split(`; ${name}=`);
+                if (parts.length === 2) return parts.pop().split(';').shift();
+                return null;
+            }
+
+            // Получаем токен из localStorage или из куки
+            let token = localStorage.getItem('token') || getCookie('token');
+            
+            // Если нет токена, проверяем куки через запрос к серверу
+            if (!token) {
+                fetch('/admin/dashboard', {
+                    credentials: 'include',
+                    method: 'GET'
+                })
+                .then(response => {
+                    // Если редирект на /admin, значит нет авторизации
+                    if (response.redirected || response.status === 401 || response.status === 403) {
+                        window.location.href = '/admin';
+                        return;
+                    }
+                    // Если есть куки, получаем токен из них
+                    token = getCookie('token');
+                    if (token) {
+                        localStorage.setItem('token', token);
+                        // Перезагружаем страницу для применения токена
+                        location.reload();
+                    } else {
+                        window.location.href = '/admin';
+                    }
+                })
+                .catch(() => {
+                    window.location.href = '/admin';
+                });
+                // Выходим из выполнения скрипта, пока не получим токен
+                return;
+            } else {
+                // Сохраняем токен в localStorage для удобства
+                if (!localStorage.getItem('token')) {
+                    localStorage.setItem('token', token);
+                }
+            }
+
+            // Получаем элементы DOM
+            const newsList = document.getElementById('newsList');
+            const addNewsBtn = document.getElementById('addNewsBtn');
+            const newsModal = document.getElementById('newsModal');
+            const newsForm = document.getElementById('newsForm');
+            const modalTitle = document.getElementById('modalTitle');
+            const closeBtn = document.querySelector('#newsModal .close');
+            const cancelBtn = document.getElementById('cancelBtn');
+            const logoutBtn = document.getElementById('logoutBtn');
+            
+            // Получаем элементы управления пользователями (могут быть null если пользователь не главный админ)
+            let usersBtn = document.getElementById('usersBtn');
+            let usersModal = document.getElementById('usersModal');
+
+        // Проверяем наличие элементов управления пользователями
+        console.log('Проверка элементов управления пользователями:', {
+            usersBtn: !!usersBtn,
+            usersModal: !!usersModal,
+            usersBtnElement: usersBtn,
+            usersModalElement: usersModal
+        });
+
+        // Переменные для пагинации
+        let currentPage = 1;
+        const newsPerPage = 10;
+        let totalPages = 1;
+        let totalNews = 0;
+
+        // Загрузка новостей
+        async function loadNews(page = 1) {
+            try {
+                currentPage = page;
+                const response = await fetch(`/api/news?page=${page}&limit=${newsPerPage}`, {
+                    credentials: 'include',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                const data = await response.json();
+                totalPages = data.totalPages || 1;
+                totalNews = data.totalNews || 0;
+                displayNews(data.news || []);
+                displayPagination();
+            } catch (error) {
+                console.error('Ошибка загрузки новостей:', error);
+                newsList.innerHTML = '<p class="error">Ошибка загрузки новостей</p>';
+            }
+        }
+
+        function displayNews(news) {
+            if (news.length === 0) {
+                newsList.innerHTML = '<p>Новостей пока нет</p>';
+                document.getElementById('newsPagination').style.display = 'none';
+                document.getElementById('paginationInfo').style.display = 'none';
+                return;
+            }
+
+            newsList.innerHTML = news.map(item => {
+                // Получаем информацию о создателе
+                const creatorInfo = item.authorId && item.authorId.username 
+                    ? `<div style="margin-bottom: 0.5rem; border-radius: 6px; font-size: 0.85rem;">
+                        <strong style="color: var(--blue-primary);">${item.authorId.username}</strong>
+                        ${item.authorId.email ? `<span style="color: var(--text-light); margin-left: 0.5rem;">(${item.authorId.email})</span>` : ''}
+                    </div>`
+                    : `<div style="margin-bottom: 0.5rem; border-radius: 6px; font-size: 0.85rem; color: var(--text-light);">
+                        ${item.author || 'Администрация школы'}
+                    </div>`;
+                
+                return `
+                <div class="news-item-admin">
+                    <div class="news-item-content">
+                        ${creatorInfo}
+                        <h3>${item.title}</h3>
+                        <p>${item.shortDescription}</p>
+                        <div class="news-item-meta">
+                            <span>${item.category}</span>
+                            <span>${new Date(item.createdAt).toLocaleDateString('ru-RU')}</span>
+                            <span>${item.views} просмотров</span>
+                            <span>${item.isPublished ? '✅ Опубликовано' : '❌ Черновик'}</span>
+                        </div>
+                    </div>
+                    <div class="news-item-actions">
+                        <button class="btn btn-small btn-edit" onclick="window.editNews('${item._id}')">Редактировать</button>
+                        <button class="btn btn-small btn-delete" onclick="window.deleteNews('${item._id}')">Удалить</button>
+                    </div>
+                </div>
+            `;
+            }).join('');
+        }
+
+        function displayPagination() {
+            const paginationContainer = document.getElementById('newsPagination');
+            const paginationInfo = document.getElementById('paginationInfo');
+            
+            if (totalPages <= 1) {
+                paginationContainer.style.display = 'none';
+                paginationInfo.style.display = 'none';
+                return;
+            }
+
+            paginationContainer.style.display = 'flex';
+            paginationInfo.style.display = 'block';
+
+            const hasPrevPage = currentPage > 1;
+            const hasNextPage = currentPage < totalPages;
+
+            let startPage = Math.max(1, currentPage - 2);
+            let endPage = Math.min(totalPages, currentPage + 2);
+
+            let paginationHTML = '';
+
+            // Кнопка "Назад"
+            if (hasPrevPage) {
+                paginationHTML += `
+                    <a href="#" class="pagination-btn pagination-prev" onclick="event.preventDefault(); window.loadNewsPage(${currentPage - 1});">
+                        <span>←</span> Назад
+                    </a>
+                `;
+            } else {
+                paginationHTML += `
+                    <span class="pagination-btn pagination-prev disabled">
+                        <span>←</span> Назад
+                    </span>
+                `;
+            }
+
+            // Номера страниц
+            paginationHTML += '<div class="pagination-pages">';
+
+            if (startPage > 1) {
+                paginationHTML += `
+                    <a href="#" class="pagination-page ${currentPage === 1 ? 'active' : ''}" onclick="event.preventDefault(); window.loadNewsPage(1);">1</a>
+                `;
+                if (startPage > 2) {
+                    paginationHTML += '<span class="pagination-dots">...</span>';
+                }
+            }
+
+            for (let i = startPage; i <= endPage; i++) {
+                paginationHTML += `
+                    <a href="#" class="pagination-page ${currentPage === i ? 'active' : ''}" onclick="event.preventDefault(); window.loadNewsPage(${i});">${i}</a>
+                `;
+            }
+
+            if (endPage < totalPages) {
+                if (endPage < totalPages - 1) {
+                    paginationHTML += '<span class="pagination-dots">...</span>';
+                }
+                paginationHTML += `
+                    <a href="#" class="pagination-page ${currentPage === totalPages ? 'active' : ''}" onclick="event.preventDefault(); window.loadNewsPage(${totalPages});">${totalPages}</a>
+                `;
+            }
+
+            paginationHTML += '</div>';
+
+            // Кнопка "Вперед"
+            if (hasNextPage) {
+                paginationHTML += `
+                    <a href="#" class="pagination-btn pagination-next" onclick="event.preventDefault(); window.loadNewsPage(${currentPage + 1});">
+                        Вперед <span>→</span>
+                    </a>
+                `;
+            } else {
+                paginationHTML += `
+                    <span class="pagination-btn pagination-next disabled">
+                        Вперед <span>→</span>
+                    </span>
+                `;
+            }
+
+            paginationContainer.innerHTML = paginationHTML;
+            paginationInfo.innerHTML = `<p>Страница ${currentPage} из ${totalPages} (всего новостей: ${totalNews})</p>`;
+        }
+
+        // Глобальная функция для переключения страниц
+        window.loadNewsPage = function(page) {
+            loadNews(page);
+            // Прокручиваем к началу списка новостей
+            document.getElementById('newsList').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        };
+
+            // Проверяем наличие элементов перед добавлением обработчиков
+            if (!addNewsBtn || !newsModal || !newsForm || !modalTitle) {
+                console.error('Не найдены необходимые элементы:', {
+                    addNewsBtn: !!addNewsBtn,
+                    newsModal: !!newsModal,
+                    newsForm: !!newsForm,
+                    modalTitle: !!modalTitle
+                });
+                return;
+            }
+
+            if (addNewsBtn) {
+                addNewsBtn.addEventListener('click', () => {
+                    modalTitle.textContent = 'Добавить новость';
+                    newsForm.reset();
+                    document.getElementById('newsId').value = '';
+                    document.getElementById('existingImageUrls').value = '';
+                    document.getElementById('imagePreviewContainer').style.display = 'none';
+                    document.getElementById('existingImagesContainer').style.display = 'none';
+                    document.getElementById('imagePreviewGrid').innerHTML = '';
+                    document.getElementById('existingImagesGrid').innerHTML = '';
+                    // Очищаем массив выбранных файлов
+                    selectedFiles = [];
+                    newsModal.style.display = 'block';
+                });
+            }
+
+            // Предпросмотр множественных изображений при выборе файлов
+            const imageFilesInput = document.getElementById('imageFiles');
+            const imagePreviewContainer = document.getElementById('imagePreviewContainer');
+            const imagePreviewGrid = document.getElementById('imagePreviewGrid');
+            const clearImagesBtn = document.getElementById('clearImagesBtn');
+            const fileUploadLabel = document.querySelector('.file-upload-label');
+            
+            // Хранилище выбранных файлов
+            let selectedFiles = [];
+            
+            // Предотвращаем двойное открытие диалога - убираем обработчик клика на label
+            // так как label уже связан с input через атрибут for="imageFiles"
+            if (fileUploadLabel) {
+                fileUploadLabel.addEventListener('click', function(e) {
+                    // Предотвращаем всплытие, если клик был на самом label
+                    if (e.target === fileUploadLabel || e.target.closest('.file-upload-label') === fileUploadLabel) {
+                        // Не вызываем click() здесь, так как браузер сделает это автоматически через атрибут for
+                        // Но предотвращаем всплытие, чтобы избежать двойного вызова
+                        e.stopPropagation();
+                    }
+                });
+            }
+
+            // Функция для добавления файлов в предпросмотр
+            function addFilesToPreview(files) {
+                const validFiles = [];
+                const invalidFiles = [];
+                
+                Array.from(files).forEach(file => {
+                    // Проверяем тип файла
+                    if (!file.type.match(/^image\/(jpeg|jpg|png|gif|webp)$/i)) {
+                        invalidFiles.push(file.name);
+                        return;
+                    }
+                    
+                    // Проверяем, не добавлен ли уже этот файл
+                    const isDuplicate = selectedFiles.some(f => 
+                        f.name === file.name && f.size === file.size && f.lastModified === file.lastModified
+                    );
+                    
+                    if (!isDuplicate) {
+                        validFiles.push(file);
+                        selectedFiles.push(file);
+                    }
+                });
+                
+                if (invalidFiles.length > 0) {
+                    alert(`Следующие файлы имеют неподдерживаемый тип и будут пропущены:\n${invalidFiles.join('\n')}\n\nРазрешены только изображения (JPEG, JPG, PNG, GIF, WEBP).`);
+                }
+                
+                // Обновляем input с новым списком файлов
+                const dataTransfer = new DataTransfer();
+                selectedFiles.forEach(file => dataTransfer.items.add(file));
+                imageFilesInput.files = dataTransfer.files;
+                
+                // Добавляем новые файлы в предпросмотр
+                validFiles.forEach((file, relativeIndex) => {
+                    const reader = new FileReader();
+                    reader.onload = function(e) {
+                        const fileIndex = selectedFiles.length - validFiles.length + relativeIndex;
+                        const previewItem = document.createElement('div');
+                        previewItem.className = 'image-preview-item';
+                        previewItem.setAttribute('data-file-index', fileIndex);
+                        previewItem.innerHTML = `
+                            <div class="image-preview-wrapper">
+                                <img src="${e.target.result}" alt="Предпросмотр ${fileIndex + 1}">
+                                <button type="button" class="btn-remove-image" data-file-index="${fileIndex}">×</button>
+                            </div>
+                            <div class="image-preview-name">${file.name}</div>
+                        `;
+                        imagePreviewGrid.appendChild(previewItem);
+                        
+                        // Обработчик удаления отдельного изображения
+                        previewItem.querySelector('.btn-remove-image').addEventListener('click', function(e) {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            const indexToRemove = parseInt(this.getAttribute('data-file-index'));
+                            
+                            // Удаляем файл из массива
+                            selectedFiles = selectedFiles.filter((_, i) => i !== indexToRemove);
+                            
+                            // Обновляем input
+                            const newDataTransfer = new DataTransfer();
+                            selectedFiles.forEach(file => newDataTransfer.items.add(file));
+                            imageFilesInput.files = newDataTransfer.files;
+                            
+                            // Удаляем элемент из DOM
+                            previewItem.remove();
+                            
+                            // Обновляем индексы в оставшихся элементах
+                            updatePreviewIndexes();
+                            
+                            if (selectedFiles.length === 0) {
+                                imagePreviewContainer.style.display = 'none';
+                            }
+                        });
+                    };
+                    reader.onerror = function() {
+                        console.error('Ошибка чтения файла:', file.name);
+                        alert(`Ошибка чтения файла "${file.name}"`);
+                    };
+                    reader.readAsDataURL(file);
+                });
+                
+                if (selectedFiles.length > 0) {
+                    imagePreviewContainer.style.display = 'block';
+                }
+            }
+            
+            // Функция для обновления индексов в предпросмотре
+            function updatePreviewIndexes() {
+                const items = imagePreviewGrid.querySelectorAll('.image-preview-item');
+                items.forEach((item, newIndex) => {
+                    item.setAttribute('data-file-index', newIndex);
+                    const btn = item.querySelector('.btn-remove-image');
+                    if (btn) {
+                        btn.setAttribute('data-file-index', newIndex);
+                    }
+                });
+            }
+
+            // Обработчик изменения файлов
+            if (imageFilesInput) {
+                imageFilesInput.addEventListener('change', function(e) {
+                    const newFiles = Array.from(e.target.files);
+                    console.log('Выбрано новых файлов:', newFiles.length);
+                    console.log('Всего файлов после добавления:', selectedFiles.length + newFiles.length);
+                    
+                    if (newFiles.length > 0) {
+                        // Добавляем новые файлы к существующим
+                        addFilesToPreview(newFiles);
+                    }
+                });
+            }
+
+            // Очистка всех изображений
+            if (clearImagesBtn) {
+                clearImagesBtn.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    imageFilesInput.value = '';
+                    selectedFiles = [];
+                    imagePreviewGrid.innerHTML = '';
+                    imagePreviewContainer.style.display = 'none';
+                });
+            }
+
+            if (closeBtn) {
+                closeBtn.addEventListener('click', () => {
+                    newsModal.style.display = 'none';
+                });
+            }
+
+            if (cancelBtn) {
+                cancelBtn.addEventListener('click', () => {
+                    newsModal.style.display = 'none';
+                });
+            }
+
+        // Элемент для отображения ошибок
+        const errorContainer = document.createElement('div');
+        errorContainer.id = 'formError';
+        errorContainer.className = 'error-message';
+        errorContainer.style.display = 'none';
+        newsForm.insertBefore(errorContainer, newsForm.firstChild);
+
+        newsForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errorContainer.style.display = 'none';
+            errorContainer.textContent = '';
+            
+            const newsId = document.getElementById('newsId').value;
+            const imageFiles = document.getElementById('imageFiles').files;
+            const existingImageUrls = document.getElementById('existingImageUrls').value;
+            
+            // Создаем FormData для отправки файлов
+            const formData = new FormData();
+            formData.append('title', document.getElementById('title').value);
+            formData.append('shortDescription', document.getElementById('shortDescription').value);
+            formData.append('content', document.getElementById('content').value);
+            formData.append('author', document.getElementById('author').value);
+            formData.append('category', document.getElementById('category').value);
+            formData.append('isPublished', document.getElementById('isPublished').checked);
+            
+            // Добавляем новые файлы
+            if (imageFiles && imageFiles.length > 0) {
+                console.log(`Добавление ${imageFiles.length} файлов в FormData`);
+                Array.from(imageFiles).forEach((file, index) => {
+                    console.log(`Файл ${index + 1}:`, file.name, file.size);
+                    formData.append('images', file);
+                });
+            } else {
+                console.log('Нет файлов для загрузки');
+            }
+            
+            // Логируем содержимое FormData для отладки
+            console.log('FormData содержит:');
+            for (let pair of formData.entries()) {
+                if (pair[1] instanceof File) {
+                    console.log(`${pair[0]}: File(${pair[1].name}, ${pair[1].size} bytes)`);
+                } else {
+                    console.log(`${pair[0]}: ${pair[1]}`);
+                }
+            }
+            
+            // Если редактируем и есть существующие изображения, сохраняем их
+            if (newsId && existingImageUrls) {
+                formData.append('existingImageUrls', existingImageUrls);
+            }
+
+            try {
+                const url = newsId ? `/api/news/${newsId}` : '/api/news';
+                const method = newsId ? 'PUT' : 'POST';
+
+                const response = await fetch(url, {
+                    method,
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                        // НЕ устанавливаем Content-Type для FormData - браузер сделает это сам с boundary
+                    },
+                    body: formData
+                });
+
+                let data;
+                try {
+                    data = await response.json();
+                } catch (e) {
+                    console.error('Ошибка парсинга ответа:', e);
+                    errorContainer.textContent = 'Ошибка: Не удалось обработать ответ сервера';
+                    errorContainer.style.display = 'block';
+                    return;
+                }
+
+                console.log('Ответ сервера:', response.status, data);
+
+                if (response.ok) {
+                    console.log('Новость успешно сохранена. Загружено изображений:', data.imageUrls ? data.imageUrls.length : 0);
+                    newsModal.style.display = 'none';
+                    newsForm.reset();
+                    document.getElementById('existingImageUrls').value = '';
+                    document.getElementById('imagePreviewContainer').style.display = 'none';
+                    document.getElementById('existingImagesContainer').style.display = 'none';
+                    document.getElementById('imagePreviewGrid').innerHTML = '';
+                    document.getElementById('existingImagesGrid').innerHTML = '';
+                    
+                    // Если это создание новой новости, переходим на её страницу
+                    if (!newsId && data._id) {
+                        window.location.href = `/news/${data._id}`;
+                    } else {
+                        loadNews();
+                    }
+                } else {
+                    // Показываем детальные ошибки валидации
+                    let errorMessage = '';
+                    if (data.errors && Array.isArray(data.errors)) {
+                        errorMessage = data.errors.map(err => {
+                            if (typeof err === 'string') return err;
+                            return err.msg || err.message || JSON.stringify(err);
+                        }).join('\n');
+                    } else if (data.error) {
+                        errorMessage = data.error;
+                    } else {
+                        errorMessage = 'Неизвестная ошибка при сохранении новости';
+                    }
+                    
+                    errorContainer.textContent = errorMessage;
+                    errorContainer.style.display = 'block';
+                }
+            } catch (error) {
+                console.error('Ошибка при отправке формы:', error);
+                errorContainer.textContent = 'Ошибка соединения с сервером: ' + error.message;
+                errorContainer.style.display = 'block';
+            }
+        });
+
+            // Делаем функции глобальными для использования в onclick
+            window.editNews = async function(id) {
+                try {
+                    const response = await fetch(`/api/news/${id}`);
+                    const news = await response.json();
+                    
+                    document.getElementById('newsId').value = news._id;
+                    document.getElementById('title').value = news.title;
+                    document.getElementById('shortDescription').value = news.shortDescription;
+                    document.getElementById('content').value = news.content;
+                    document.getElementById('author').value = news.author;
+                    document.getElementById('category').value = news.category;
+                    document.getElementById('isPublished').checked = news.isPublished;
+                    
+                    // Обрабатываем изображения
+                    const imageFilesInput = document.getElementById('imageFiles');
+                    const existingImagesContainer = document.getElementById('existingImagesContainer');
+                    const existingImagesGrid = document.getElementById('existingImagesGrid');
+                    const existingImageUrlsInput = document.getElementById('existingImageUrls');
+                    
+                    // Сбрасываем новые файлы
+                    if (imageFilesInput) {
+                        imageFilesInput.value = '';
+                    }
+                    document.getElementById('imagePreviewContainer').style.display = 'none';
+                    document.getElementById('imagePreviewGrid').innerHTML = '';
+                    
+                    // Отображаем существующие изображения
+                    const imageUrls = news.imageUrls && news.imageUrls.length > 0 
+                        ? news.imageUrls 
+                        : (news.imageUrl ? [news.imageUrl] : []);
+                    
+                    if (imageUrls.length > 0) {
+                        existingImageUrlsInput.value = JSON.stringify(imageUrls);
+                        existingImagesGrid.innerHTML = '';
+                        imageUrls.forEach((url, index) => {
+                            const existingItem = document.createElement('div');
+                            existingItem.className = 'image-preview-item existing-image-item';
+                            existingItem.innerHTML = `
+                                <div class="image-preview-wrapper">
+                                    <img src="${url}" alt="Изображение ${index + 1}">
+                                    <button type="button" class="btn-remove-image btn-remove-existing" data-url="${url}">×</button>
+                                </div>
+                            `;
+                            existingImagesGrid.appendChild(existingItem);
+                            
+                            // Обработчик удаления существующего изображения
+                            existingItem.querySelector('.btn-remove-existing').addEventListener('click', function() {
+                                const currentUrls = JSON.parse(existingImageUrlsInput.value || '[]');
+                                const updatedUrls = currentUrls.filter(u => u !== url);
+                                existingImageUrlsInput.value = JSON.stringify(updatedUrls);
+                                existingItem.remove();
+                                if (updatedUrls.length === 0) {
+                                    existingImagesContainer.style.display = 'none';
+                                }
+                            });
+                        });
+                        existingImagesContainer.style.display = 'block';
+                    } else {
+                        existingImageUrlsInput.value = '';
+                        existingImagesContainer.style.display = 'none';
+                    }
+                    
+                    if (modalTitle) modalTitle.textContent = 'Редактировать новость';
+                    if (newsModal) newsModal.style.display = 'block';
+                } catch (error) {
+                    alert('Ошибка загрузки новости');
+                }
+            };
+
+            window.deleteNews = async function(id) {
+                if (!confirm('Вы уверены, что хотите удалить эту новость?')) return;
+
+                try {
+                    const response = await fetch(`/api/news/${id}`, {
+                        method: 'DELETE',
+                        headers: {
+                            'Authorization': `Bearer ${token}`
+                        }
+                    });
+
+                    if (response.ok) {
+                        loadNews();
+                    } else {
+                        alert('Ошибка удаления новости');
+                    }
+                } catch (error) {
+                    alert('Ошибка соединения с сервером');
+                }
+            };
+
+        if (logoutBtn) {
+            logoutBtn.addEventListener('click', async (e) => {
+                e.preventDefault();
+                try {
+                    // Удаляем токен из localStorage
+                    localStorage.removeItem('token');
+                    
+                    // Удаляем токен из куки через сервер
+                    await fetch('/api/auth/logout', { 
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: {
+                            'Content-Type': 'application/json'
+                        }
+                    }).catch(() => {
+                        // Игнорируем ошибки, все равно переходим на страницу входа
+                    });
+                    
+                    // Редиректим на страницу входа
+                    window.location.href = '/admin/logout';
+                } catch (error) {
+                    console.error('Ошибка при выходе:', error);
+                    // Все равно редиректим на страницу входа
+                    localStorage.removeItem('token');
+                    window.location.href = '/admin/logout';
+                }
+            });
+        }
+
+        window.onclick = (event) => {
+            if (event.target === newsModal) {
+                newsModal.style.display = 'none';
+            }
+            if (event.target === usersModal) {
+                usersModal.style.display = 'none';
+            }
+        };
+
+        loadNews();
+
+        // Управление пользователями (только для главного админа)
+        // Используем DOMContentLoaded для гарантии, что DOM готов
+        function initUsersManagement() {
+            const btn = document.getElementById('usersBtn');
+            const modal = document.getElementById('usersModal');
+            
+            console.log('Инициализация управления пользователями:', {
+                usersBtn: !!btn,
+                usersModal: !!modal,
+                btnElement: btn,
+                modalElement: modal
+            });
+
+            if (btn && modal) {
+                console.log('Кнопка управления пользователями найдена, добавляем обработчик');
+                
+                // Удаляем все предыдущие обработчики
+                btn.onclick = null;
+                
+                // Добавляем новый обработчик
+                btn.addEventListener('click', async function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    console.log('Клик по кнопке управления пользователями зарегистрирован');
+                    
+                    const currentModal = document.getElementById('usersModal');
+                    if (currentModal) {
+                        currentModal.style.display = 'block';
+                        console.log('Модальное окно открыто');
+                        await loadUsers();
+                    } else {
+                        console.error('Модальное окно не найдено после клика');
+                    }
+                }, { once: false, passive: false });
+
+                // Обработчик закрытия модального окна
+                const closeBtn = modal.querySelector('.close');
+                if (closeBtn) {
+                    closeBtn.onclick = null;
+                    closeBtn.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        modal.style.display = 'none';
+                        console.log('Модальное окно закрыто');
+                    });
+                } else {
+                    console.error('Кнопка закрытия модального окна не найдена');
+                }
+                
+                // Также закрываем при клике на фон
+                modal.addEventListener('click', function(e) {
+                    if (e.target === modal) {
+                        modal.style.display = 'none';
+                    }
+                });
+            } else {
+                console.warn('Кнопка или модальное окно не найдены:', {
+                    btn: !!btn,
+                    modal: !!modal
+                });
+            }
+        }
+
+        // Инициализируем после загрузки DOM
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initUsersManagement);
+        } else {
+            initUsersManagement();
+        }
+        
+        // Дополнительная попытка через небольшую задержку
+        setTimeout(initUsersManagement, 200);
+
+        async function loadUsers() {
+            const usersList = document.getElementById('usersList');
+            if (!usersList) {
+                console.error('Элемент usersList не найден');
+                return;
+            }
+            
+            usersList.innerHTML = '<p>Загрузка пользователей...</p>';
+            
+            try {
+                console.log('Загрузка пользователей, токен:', token ? 'есть' : 'нет');
+                
+                const response = await fetch('/api/auth/users', {
+                    method: 'GET',
+                    credentials: 'include',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                console.log('Ответ сервера:', response.status, response.statusText);
+
+                if (!response.ok) {
+                    const errorData = await response.json().catch(() => ({}));
+                    console.error('Ошибка загрузки пользователей:', errorData);
+                    usersList.innerHTML = `<p class="error">Ошибка загрузки пользователей: ${errorData.error || response.statusText}</p>`;
+                    return;
+                }
+
+                const users = await response.json();
+                console.log('Получены пользователи:', users);
+                displayUsers(users);
+            } catch (error) {
+                console.error('Ошибка соединения с сервером:', error);
+                usersList.innerHTML = `<p class="error">Ошибка соединения с сервером: ${error.message}</p>`;
+            }
+        }
+
+        function displayUsers(users) {
+            const usersList = document.getElementById('usersList');
+            if (!usersList) return;
+            
+            if (users.length === 0) {
+                usersList.innerHTML = '<p>Пользователей нет</p>';
+                return;
+            }
+
+            const roleLabels = {
+                'admin': 'Администратор',
+                'editor': 'Редактор',
+                'teacher': 'Учитель',
+                'press': 'Школьная пресса',
+                'student': 'Ученик',
+                'other': 'Другое'
+            };
+
+            usersList.innerHTML = users.map(user => `
+                <div class="user-item" style="padding: 1.5rem; border: 2px solid var(--blue-border); border-radius: 8px; margin-bottom: 1rem; background: var(--bg-color);">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 1rem;">
+                        <div style="flex: 1;">
+                            <strong style="font-size: 1.1rem; color: var(--text-color);">${user.username}</strong>
+                            <p style="margin: 0.5rem 0; color: var(--text-light); font-size: 0.9rem;">${user.email || 'Нет email'}</p>
+                            <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem;">
+                                <span style="font-size: 0.85rem; padding: 0.3rem 0.8rem; background: var(--blue-bg); border-radius: 4px; color: var(--blue-primary);">
+                                    ${user.roleLabel || roleLabels[user.role] || 'Другое'}
+                                </span>
+                                <span style="font-size: 0.85rem; color: ${user.isApproved ? 'var(--blue-primary)' : '#dc3545'};">
+                                    ${user.isApproved ? '✅ Подтвержден' : '⏳ Ожидает подтверждения'}
+                                </span>
+                            </div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 0.5rem; min-width: 200px;">
+                            <select id="roleSelect_${user._id}" class="form-group select" style="padding: 0.5rem; border: 1px solid var(--blue-border); border-radius: 4px; font-size: 0.9rem;" onchange="window.changeUserRole('${user._id}', this.value)">
+                                <option value="teacher" ${user.role === 'teacher' ? 'selected' : ''}>Учитель</option>
+                                <option value="press" ${user.role === 'press' ? 'selected' : ''}>Школьная пресса</option>
+                                <option value="student" ${user.role === 'student' ? 'selected' : ''}>Ученик</option>
+                                <option value="editor" ${user.role === 'editor' ? 'selected' : ''}>Редактор</option>
+                                <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>Администратор</option>
+                                <option value="other" ${user.role === 'other' ? 'selected' : ''}>Другое</option>
+                            </select>
+                            <div style="display: flex; gap: 0.5rem;">
+                                ${!user.isApproved ? `
+                                    <button class="btn btn-small btn-primary" onclick="window.approveUser('${user._id}')" style="flex: 1;">Подтвердить</button>
+                                ` : `
+                                    <button class="btn btn-small btn-secondary" onclick="window.rejectUser('${user._id}')" style="flex: 1;">Отклонить</button>
+                                `}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Делаем функции глобальными для использования в onclick
+        window.approveUser = async function(userId) {
+            try {
+                console.log('Подтверждение пользователя:', userId);
+                const response = await fetch(`/api/auth/users/${userId}/approve`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                console.log('Ответ на подтверждение:', response.status);
+
+                if (response.ok) {
+                    await loadUsers();
+                } else {
+                    const data = await response.json().catch(() => ({}));
+                    alert('Ошибка: ' + (data.error || 'Неизвестная ошибка'));
+                }
+            } catch (error) {
+                console.error('Ошибка при подтверждении пользователя:', error);
+                alert('Ошибка соединения с сервером: ' + error.message);
+            }
+        };
+
+        window.rejectUser = async function(userId) {
+            if (!confirm('Вы уверены, что хотите отклонить этого пользователя?')) return;
+
+            try {
+                console.log('Отклонение пользователя:', userId);
+                const response = await fetch(`/api/auth/users/${userId}/reject`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                console.log('Ответ на отклонение:', response.status);
+
+                if (response.ok) {
+                    await loadUsers();
+                } else {
+                    const data = await response.json().catch(() => ({}));
+                    alert('Ошибка: ' + (data.error || 'Неизвестная ошибка'));
+                }
+            } catch (error) {
+                console.error('Ошибка при отклонении пользователя:', error);
+                alert('Ошибка соединения с сервером: ' + error.message);
+            }
+        };
+
+        window.changeUserRole = async function(userId, newRole) {
+            try {
+                console.log('Изменение роли пользователя:', userId, 'на', newRole);
+                const response = await fetch(`/api/auth/users/${userId}/role`, {
+                    method: 'PUT',
+                    credentials: 'include',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ role: newRole })
+                });
+
+                console.log('Ответ на изменение роли:', response.status);
+
+                if (response.ok) {
+                    await loadUsers();
+                } else {
+                    const data = await response.json().catch(() => ({}));
+                    alert('Ошибка изменения роли: ' + (data.error || 'Неизвестная ошибка'));
+                    await loadUsers(); // Перезагружаем список для восстановления правильного значения
+                }
+            } catch (error) {
+                console.error('Ошибка при изменении роли:', error);
+                alert('Ошибка соединения с сервером: ' + error.message);
+                await loadUsers(); // Перезагружаем список для восстановления правильного значения
+            }
+        };
+
+        } // Конец функции initAdminPanel
+    </script>
+    <%- include('../partials/burger-menu') %>
+</body>
+</html>
+
